@@ -40,6 +40,18 @@
     document.getElementById('wait').innerHTML = '<img src="apple-touch-icon.png" alt=""><div style="padding:0 24px;text-align:center;line-height:1.7">開くためのURLが正しくありません。<br>受け取ったURLをもう一度開いてください。</div>';
     throw new Error('no app url');
   }
+  // ログインの記憶：iPhoneでは中に表示したアプリ側の保存領域が閉じるたびに消えるため、このページ側で覚えておく
+  var KEY = 'hk-auth:' + APP_URL;
+  function okOrigin(o) { return o === 'https://script.google.com' || /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o); }
+  window.addEventListener('message', function (e) {
+    if (!okOrigin(e.origin)) return;
+    var d = e.data || {};
+    try {
+      if (d.hk === 'get') e.source.postMessage({ hk: 'tok', tok: localStorage.getItem(KEY) || '' }, e.origin);
+      else if (d.hk === 'set' && typeof d.tok === 'string') localStorage.setItem(KEY, d.tok);
+      else if (d.hk === 'del') localStorage.removeItem(KEY);
+    } catch (err) {}
+  });
   var f = document.getElementById('app');
   f.onload = function () { document.getElementById('wait').classList.add('hide'); };
   f.src = APP_URL;
