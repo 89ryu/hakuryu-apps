@@ -42,6 +42,19 @@
   }
   var f = document.getElementById('app');
   f.onload = function () { document.getElementById('wait').classList.add('hide'); };
+  // ホーム画面のアプリでは、工程管理システム側の保存内容（名前・ログイン）が毎回消えるため、
+  // この入口ページ側に預かっておき、開くたびに工程管理システムへ渡す。
+  var SKEY = 'kt-store:' + APP_URL;
+  function readStore() { try { return JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function writeStore(s) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch (e) {} }
+  window.addEventListener('message', function (e) {
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    var d = e.data; if (!d || typeof d !== 'object') return;
+    if (d.kt === 'get') { e.source.postMessage({ kt: 'data', store: readStore() }, e.origin); }
+    else if (d.kt === 'setAll' && d.store && typeof d.store === 'object') { writeStore(d.store); }
+    else if (d.kt === 'set' && typeof d.k === 'string') { var s = readStore(); s[d.k] = String(d.v); writeStore(s); }
+    else if (d.kt === 'del' && typeof d.k === 'string') { var s2 = readStore(); delete s2[d.k]; writeStore(s2); }
+  });
   f.src = APP_URL;
 </script>
 </body>
