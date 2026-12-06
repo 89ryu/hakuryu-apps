@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <!--
-  安全衛生日誌作成システム　iPhoneホーム画面用の入口ページ
+  安全衛生日誌作成システム　スマホ・パソコン用の入口ページ（全現場共通）
   ・開くときは このページのURL?app=入力画面のURL（…/exec） の形で開きます。
-  ・iPhoneのSafariでそのURLを開き「共有 → ホーム画面に追加」で、アプリのように使えます。
+  ・ブラウザで開くと「ホーム画面に追加（パソコンはアプリとして追加）」の案内が出ます。
+  ・ホーム画面のアイコンから開いたときは、案内を出さずにそのまま入力画面を表示します。
 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>安全日誌</title>
@@ -19,30 +20,120 @@
 <link rel="manifest" href="manifest.json">
 <style>
   html, body { margin: 0; height: 100%; background: #ffffff; overflow: hidden; }
-  body { padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+  body { padding-top: env(safe-area-inset-top); box-sizing: border-box; font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; }
   iframe { display: block; border: 0; width: 100%; height: 100%; }
   #wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-    font-family: -apple-system, "Hiragino Sans", sans-serif; color: #5a3fb0; background: #fff; transition: opacity .3s; }
+    color: #c2560c; background: #fff; transition: opacity .3s; }
   #wait img { width: 84px; height: 84px; border-radius: 20px; }
   #wait.hide { opacity: 0; pointer-events: none; }
+  /* 追加の案内（下から出るカード） */
+  #guide { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: none; justify-content: center;
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.18)); }
+  #guide.on { display: flex; }
+  .gc { width: 100%; max-width: 460px; background: #fff; border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 18px 18px 14px; color: #222; }
+  .gh { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .gh img { width: 52px; height: 52px; border-radius: 12px; border: 1px solid #eee; flex: none; }
+  .gh b { font-size: 16px; display: block; }
+  .gh small { font-size: 12.5px; color: #666; }
+  .gs { margin: 6px 0 12px; padding-left: 22px; font-size: 14px; line-height: 1.9; }
+  .gs .ic { display: inline-flex; vertical-align: -4px; width: 20px; height: 20px; color: #0a7aff; }
+  .gb { display: flex; gap: 8px; }
+  .gb button { flex: 1; border: 0; border-radius: 12px; padding: 12px; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .gb .p { background: #ec6d13; color: #fff; }
+  .gb .s { background: #f1f1f4; color: #444; }
+  .gu { font-size: 11.5px; color: #555; background: #f6f6f8; border-radius: 8px; padding: 8px; word-break: break-all; margin-bottom: 10px; user-select: all; }
 </style>
 </head>
 <body>
 <div id="wait"><img src="apple-touch-icon.png" alt=""><div>読み込み中…</div></div>
 <iframe id="app" title="安全衛生日誌作成システム" allow="clipboard-write; fullscreen"></iframe>
+<div id="guide"><div class="gc" id="gc"></div></div>
 <script>
   // 入力画面のURLは、このページのURLの後ろに ?app=入力画面のURL を付けて渡す。
   // （公開場所に入力画面のURLを書いておかないため。現場ごとに違うURLを付ければ、同じページを全現場で使える）
+  var params = new URLSearchParams(location.search);
   var APP_URL = '';
-  var q = new URLSearchParams(location.search).get('app');
+  var q = params.get('app');
   if (q && /^https:\/\/script\.google\.com\//.test(q)) APP_URL = q;
   if (!APP_URL) {
     document.getElementById('wait').innerHTML = '<img src="apple-touch-icon.png" alt=""><div style="padding:0 24px;text-align:center;line-height:1.7">開くためのURLが正しくありません。<br>受け取ったURLをもう一度開いてください。</div>';
     throw new Error('no app url');
   }
+
+  var ua = navigator.userAgent;
+  // LINEの中のブラウザで開かれたら、いつものブラウザ（Safari・Chrome）で開き直す
+  if (/\bLine\//i.test(ua) && !params.get('openExternalBrowser')) {
+    params.set('openExternalBrowser', '1');
+    location.replace(location.pathname + '?' + params.toString());
+    throw new Error('reopen in browser');
+  }
+
   var f = document.getElementById('app');
   f.onload = function () { document.getElementById('wait').classList.add('hide'); };
   f.src = APP_URL;
+
+  /* ---------- ホーム画面（パソコンはアプリ）への追加の案内 ---------- */
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+  var isMobile = isIOS || isAndroid;
+  var inApp = /FBAN|FBAV|Instagram|Twitter|MicroMessenger/i.test(ua);   // SNSアプリの中のブラウザ
+  var isEdge = /Edg\//.test(ua);
+  var SNOOZE = 'nisshi_guide_later';
+  var deferred = null;   // Android・パソコンのChrome/Edgeで、追加の画面を出すためのもの
+
+  var SHARE = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"/></svg></span>';
+  var MENU = '<b>︙</b>';
+  function head(title, sub) {
+    return '<div class="gh"><img src="apple-touch-icon.png" alt=""><div><b>' + title + '</b><small>' + sub + '</small></div></div>';
+  }
+  function show(html) { document.getElementById('gc').innerHTML = html; document.getElementById('guide').classList.add('on'); }
+  function hide() { document.getElementById('guide').classList.remove('on'); }
+  function later() { try { localStorage.setItem(SNOOZE, String(Date.now())); } catch (e) { } hide(); }
+  function snoozed() { try { return Date.now() - Number(localStorage.getItem(SNOOZE) || 0) < 3 * 24 * 3600 * 1000; } catch (e) { return false; } }
+  var LATER = '<button class="s" onclick="later()">あとで</button>';
+  var WHAT = isMobile ? 'ホーム画面に「安全日誌」を追加' : 'パソコンに「安全日誌」をアプリとして追加';
+  var SUB = isMobile ? '次からはアイコンを押すだけで開けます' : 'デスクトップやタスクバーから開けるようになります';
+
+  function guideManual() {
+    if (inApp) {
+      show(head('SafariかChromeで開いてください', 'このアプリの中のブラウザでは追加できません') +
+        '<div class="gu">' + location.href + '</div><div class="gb"><button class="p" onclick="copyUrl()">URLをコピー</button>' + LATER + '</div>');
+    } else if (isIOS) {
+      show(head(WHAT, SUB) + '<ol class="gs"><li>画面下（iPadは右上）の共有ボタン ' + SHARE + ' を押す</li><li>「<b>ホーム画面に追加</b>」を押す</li><li>右上の「<b>追加</b>」を押す</li></ol><div class="gb">' + LATER + '</div>');
+    } else if (isAndroid) {
+      show(head(WHAT, SUB) + '<ol class="gs"><li>右上のメニュー ' + MENU + ' を押す</li><li>「<b>ホーム画面に追加</b>」または「<b>アプリをインストール</b>」を押す</li><li>「<b>追加</b>」（インストール）を押す</li></ol><div class="gb">' + LATER + '</div>');
+    } else {
+      show(head(WHAT, SUB) + '<ol class="gs">' + (isEdge
+        ? '<li>右上の「<b>…</b>」→「<b>アプリ</b>」を押す</li><li>「<b>このサイトをアプリとしてインストール</b>」を押す</li>'
+        : '<li>右上のメニュー ' + MENU + ' →「<b>キャスト、保存、共有</b>」を押す</li><li>「<b>ページをアプリとしてインストール</b>」を押す</li>') +
+        '<li>「<b>インストール</b>」を押す</li></ol><div class="gb">' + LATER + '</div>');
+    }
+  }
+  function guideButton() {
+    show(head(WHAT, SUB) + '<div class="gb"><button class="p" onclick="install()">' + (isMobile ? '追加する' : 'インストールする') + '</button>' + LATER + '</div>');
+  }
+  function install() {
+    if (!deferred) { guideManual(); return; }
+    deferred.prompt();
+    deferred.userChoice.then(function (c) { deferred = null; if (c.outcome === 'accepted') hide(); });
+  }
+  function copyUrl() {
+    var u = location.href;
+    if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { alert('URLをコピーしました。SafariかChromeに貼り付けて開いてください。'); });
+    else prompt('URL', u);
+  }
+
+  if (!standalone) {
+    // Chrome・Edgeは追加の画面をボタンひとつで出せる（出せないブラウザは手順を案内）
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); deferred = e;
+      if (!snoozed()) guideButton();
+    });
+    window.addEventListener('appinstalled', hide);
+    setTimeout(function () { if (!deferred && !snoozed()) guideManual(); }, isIOS || inApp ? 1200 : 2500);
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
 </script>
 </body>
 </html>
