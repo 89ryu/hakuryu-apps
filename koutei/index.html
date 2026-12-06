@@ -25,10 +25,26 @@
     font-family: -apple-system, "Hiragino Sans", sans-serif; color: #1f6fd1; background: #fff; transition: opacity .3s; }
   #wait img { width: 84px; height: 84px; border-radius: 20px; }
   #wait.hide { opacity: 0; pointer-events: none; }
+  #inst { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10; max-width: 420px; margin: 0 auto;
+    background: #fff; color: #1d1d24; border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.28); padding: 16px 16px 14px;
+    font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 14px; line-height: 1.6; }
+  @media (min-width: 900px) { #inst { left: auto; right: 20px; bottom: 20px; margin: 0; } }
+  #inst[hidden] { display: none; }
+  #inst .ih { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  #inst .ih img { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+  #inst .ih b { font-size: 15px; }
+  #inst ol { margin: 6px 0 0; padding-left: 1.4em; }
+  #inst li { margin: 2px 0; }
+  #inst .sh { display: inline-block; width: 18px; height: 18px; vertical-align: -3px; color: #1f6fd1; }
+  #inst .ib { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+  #inst button, #inst a.btn { font: inherit; font-weight: 700; border-radius: 10px; padding: 10px 16px; border: 1px solid #d7d7de; background: #fff; color: #1d1d24; cursor: pointer; text-decoration: none; }
+  #inst .pri { background: #1f6fd1; border-color: #1f6fd1; color: #fff; }
+  #inst .sub { color: #6b6b76; font-size: 12.5px; }
 </style>
 </head>
 <body>
 <div id="wait"><img src="apple-touch-icon.png" alt=""><div>読み込み中…</div></div>
+<div id="inst" hidden role="dialog" aria-label="ホーム画面に追加"></div>
 <iframe id="app" title="工程管理システム" allow="clipboard-write; fullscreen"></iframe>
 <script>
   // 工程管理システムのURLは、このページのURLの後ろに ?app=工程管理システムのURL を付けて渡す。
@@ -56,6 +72,58 @@
     else if (d.kt === 'del' && typeof d.k === 'string') { var s2 = readStore(); delete s2[d.k]; writeStore(s2); }
   });
   f.src = APP_URL;
+</script>
+<script>
+  // ===== ホーム画面（デスクトップ）への追加の案内 =====
+  (function () {
+    var ua = navigator.userAgent;
+    var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/.test(ua);
+    var isLine = /\bLine\//i.test(ua);
+    var inApp = isLine || /FBAN|FBAV|Instagram|KAKAOTALK|MicroMessenger|YJApp|\bGSA\//.test(ua);
+    var standalone = (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches)) || navigator.standalone === true;
+    var box = document.getElementById('inst');
+    var KEY = 'koutei-inst-hide';
+    var deferred = null;
+    var SHARE = '<svg class="sh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+    function head(t) { return '<div class="ih"><img src="apple-touch-icon.png" alt=""><b>' + t + '</b></div>'; }
+    function show(html) { box.innerHTML = html; box.hidden = false;
+      var l = box.querySelector('[data-later]'); if (l) l.onclick = function () { try { localStorage.setItem(KEY, String(Date.now() + 7 * 864e5)); } catch (e) {} box.hidden = true; };
+      var n = box.querySelector('[data-never]'); if (n) n.onclick = function () { try { localStorage.setItem(KEY, '9e15'); } catch (e) {} box.hidden = true; };
+      var c = box.querySelector('[data-close]'); if (c) c.onclick = function () { box.hidden = true; };
+      var i = box.querySelector('[data-install]'); if (i) i.onclick = function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.then(function (r) { if (r && r.outcome === 'accepted') box.hidden = true; }); deferred = null; };
+      var cp = box.querySelector('[data-copy]'); if (cp) cp.onclick = function () { var u = location.href; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { cp.textContent = 'コピーしました'; }, function () { prompt('このURLをコピーしてください', u); }); };
+    }
+    var btns = '<div class="ib"><button data-never>今後表示しない</button><button data-later class="pri">あとで</button></div>';
+
+    // LINEの中で開いた → いつものブラウザで開き直す
+    if (isLine && !/[?&]openExternalBrowser=1/.test(location.search)) {
+      location.replace(location.href + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+      return;
+    }
+    // そのほかのアプリの中のブラウザ → いつものブラウザで開くよう案内
+    if (inApp) {
+      if (isAndroid) {
+        var intent = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
+        show(head('ブラウザで開いてください') + '<div>このままではホーム画面に追加できません。Chromeで開き直してください。</div><div class="ib"><button data-close>閉じる</button><a class="btn pri" href="' + intent + '">Chromeで開く</a></div>');
+      } else {
+        show(head('Safariで開いてください') + '<div>このままではホーム画面に追加できません。画面の「…」や共有ボタンのメニューから<b>「Safariで開く」</b>（または「ブラウザで開く」）を選んでください。</div><div class="ib"><button data-copy>URLをコピー</button><button data-close class="pri">閉じる</button></div>');
+      }
+      return;
+    }
+    if (standalone) return;
+    try { if (Number(localStorage.getItem(KEY) || 0) > Date.now()) return; } catch (e) {}
+
+    function guide() {
+      if (deferred) return show(head('アプリとして追加できます') + '<div>' + (isAndroid ? 'ホーム画面' : 'デスクトップやスタートメニュー') + 'にアイコンができ、次からはアイコンから開けます。</div><div class="ib"><button data-later>あとで</button><button data-install class="pri">' + (isAndroid ? 'ホーム画面に追加' : 'インストール') + '</button></div>');
+      if (isIOS) return show(head('ホーム画面に追加しましょう') + '<ol><li>画面の共有ボタン ' + SHARE + ' を押す</li><li>「<b>ホーム画面に追加</b>」を押す（見つからないときは下へスクロール）</li><li>右上の「<b>追加</b>」を押す</li></ol><div class="sub" style="margin-top:6px">次からはホーム画面のアイコンから開けます。</div>' + btns);
+      if (isAndroid) return show(head('ホーム画面に追加しましょう') + '<ol><li>右上のメニュー（︙）を押す</li><li>「<b>ホーム画面に追加</b>」または「<b>アプリをインストール</b>」を押す</li></ol>' + btns);
+      return show(head('パソコンにアプリとして追加できます') + '<div>Edge または Chrome で開き、アドレスバーの右端にあるインストールのアイコン、またはメニュー（…）→「アプリ」→「<b>このサイトをアプリとしてインストール</b>」を選んでください。</div><div class="sub" style="margin-top:6px">デスクトップとスタートメニューにアイコンができます。</div>' + btns);
+    }
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (!box.hidden) guide(); });
+    window.addEventListener('appinstalled', function () { box.hidden = true; try { localStorage.setItem(KEY, '9e15'); } catch (e) {} });
+    setTimeout(guide, 2500);
+  })();
 </script>
 </body>
 </html>
