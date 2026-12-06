@@ -5,7 +5,8 @@
 <!--
   安全点検システム 入口ページ（GitHub Pages用）
   ・開くときは このページのURL?app=点検アプリのURL（…/exec） の形で開きます。
-  ・iPhoneのSafariでそのURLを開き「共有 → ホーム画面に追加」で、アプリのように使えます。
+  ・ブラウザで開くと「アプリとして追加」の案内を出します（Android・Windows はボタン、iPhone は手順の案内）。
+  ・追加したアイコンから開いたときは、案内を出さずにそのまま点検アプリを開きます。
 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -20,26 +21,54 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
   html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; color: #1d1b2a; }
   #app { position: fixed; inset: 0; display: block; border: 0; width: 100%; height: 100%; }
   #wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-    font-family: -apple-system, "Hiragino Sans", sans-serif; color: #1e9e4a; background: #fff; transition: opacity .3s; }
+    color: #1e9e4a; background: #fff; transition: opacity .3s; }
   #wait img { width: 84px; height: 84px; border-radius: 20px; }
   #wait.hide { opacity: 0; pointer-events: none; }
+  /* アプリとして追加の案内 */
+  #guide { position: fixed; inset: 0; z-index: 5; background: #f4f3fa; overflow-y: auto; display: none; }
+  #guide.show { display: block; }
+  .g-in { max-width: 460px; margin: 0 auto; padding: 36px 22px 120px; text-align: center; }
+  .g-icon { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 6px 18px rgba(30,20,80,.18); }
+  .g-in h1 { font-size: 22px; margin: 18px 0 6px; }
+  .g-sub { color: #5b596b; font-size: 15px; line-height: 1.7; margin: 0 0 22px; }
+  .g-card { background: #fff; border-radius: 16px; padding: 18px; text-align: left; box-shadow: 0 2px 10px rgba(30,20,80,.06); }
+  .g-step { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; font-size: 16px; line-height: 1.6; }
+  .g-step + .g-step { border-top: 1px solid #eceaf5; }
+  .g-n { flex: 0 0 28px; height: 28px; border-radius: 50%; background: #5a3fb0; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .g-ico { display: inline-flex; vertical-align: -5px; width: 22px; height: 22px; color: #1a73e8; }
+  .g-btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 16px; font-size: 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .g-main { background: #5a3fb0; color: #fff; margin: 4px 0 12px; }
+  .g-sub2 { background: transparent; color: #5a3fb0; font-size: 15px; font-weight: 500; padding: 12px; }
+  .g-note { color: #6b6a7b; font-size: 13px; line-height: 1.7; margin-top: 14px; text-align: left; }
+  .g-url { width: 100%; box-sizing: border-box; font-size: 12px; padding: 10px; border: 1px solid #d8d5e8; border-radius: 10px; margin: 10px 0; }
+  /* iPhone Safari：画面下の共有ボタンを指す矢印 */
+  #arrow { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 6; display: none; flex-direction: column; align-items: center;
+    color: #5a3fb0; font-weight: 700; font-size: 14px; animation: bob 1.2s ease-in-out infinite; pointer-events: none; }
+  #arrow.show { display: flex; }
+  #arrow svg { width: 40px; height: 40px; }
+  @keyframes bob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 8px); } }
 </style>
 </head>
 <body>
 <div id="wait"><img src="apple-touch-icon.png" alt=""><div>読み込み中…</div></div>
+<div id="guide"><div class="g-in" id="gIn"></div></div>
+<div id="arrow"><span>この共有ボタン</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5 12l7 7 7-7"/></svg></div>
 <iframe id="app" title="安全点検システム" allow="clipboard-write; fullscreen; camera"></iframe>
 <script>
   // 点検アプリのURLは、このページのURLの後ろに ?app=点検アプリのURL を付けて渡す。
   // （公開場所にアプリのURLを書いておかないため。現場ごとに違うURLを付ければ、同じページを全現場で使える）
   var APP_URL = '';
-  var q = new URLSearchParams(location.search).get('app');
+  var params = new URLSearchParams(location.search);
+  var q = params.get('app');
   if (q && /^https:\/\/script\.google\.com\//.test(q)) APP_URL = q;
   if (!APP_URL) {
     document.getElementById('wait').innerHTML = '<img src="apple-touch-icon.png" alt=""><div style="padding:0 24px;text-align:center;line-height:1.7">開くためのURLが正しくありません。<br>受け取ったURLをもう一度開いてください。</div>';
     throw new Error('no app url');
   }
+
   // ログインの記憶：iPhoneでは中に表示したアプリ側の保存領域が閉じるたびに消えるため、このページ側で覚えておく
   var KEY = 'hk-auth:' + APP_URL;
   function okOrigin(o) { return o === 'https://script.google.com' || /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o); }
@@ -52,9 +81,119 @@
       else if (d.hk === 'del') localStorage.removeItem(KEY);
     } catch (err) {}
   });
-  var f = document.getElementById('app');
-  f.onload = function () { document.getElementById('wait').classList.add('hide'); };
-  f.src = APP_URL;
+
+  var f = document.getElementById('app'), started = false;
+  function startApp() {
+    if (started) return; started = true;
+    document.getElementById('guide').classList.remove('show');
+    document.getElementById('arrow').classList.remove('show');
+    document.getElementById('wait').classList.remove('hide');
+    f.onload = function () { document.getElementById('wait').classList.add('hide'); };
+    f.src = APP_URL;
+  }
+
+  // ---- アプリとして追加の案内 ----
+  // Android・Windows（Chrome／Edge）は、この部品があると「インストール」のボタンが出せる
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js'); } catch (e) {} }
+  var ua = navigator.userAgent, deferred = null;
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /Android/.test(ua);
+  var isLine = /\bLine\//i.test(ua);
+  var inApp = isLine || /FBAN|FBAV|Instagram|MicroMessenger|KAKAOTALK|Twitter/i.test(ua);
+  var iosSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua) && !inApp;
+  var iosChrome = isIOS && /CriOS/.test(ua);
+  var chromium = !isIOS && /Chrome|Edg\//.test(ua) && !/SamsungBrowser|OPR\//.test(ua) && !inApp;
+  var isWindows = /Windows/.test(ua);
+  var pc = !isIOS && !isAndroid;
+  var SKIP = 'hk-skip-install:' + location.pathname;
+
+  var icShare = '<span class="g-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg></span>';
+  var icAdd = '<span class="g-ico" style="color:#1d1b2a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></span>';
+  var dev = pc ? 'パソコン' : 'ホーム画面';
+  var where = pc ? 'デスクトップかスタートメニュー' : 'ホーム画面';
+
+  function head(t, s) {
+    return '<img class="g-icon" src="icon-192.png" alt=""><h1>' + t + '</h1><p class="g-sub">' + s + '</p>';
+  }
+  function steps(list) {
+    return '<div class="g-card">' + list.map(function (s, i) { return '<div class="g-step"><span class="g-n">' + (i + 1) + '</span><div>' + s + '</div></div>'; }).join('') + '</div>';
+  }
+  function urlBox() {
+    return '<input class="g-url" id="gUrl" readonly value="' + location.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"><button class="g-btn g-main" id="gCopy">URLをコピー</button>';
+  }
+  var later = '<button class="g-btn g-sub2" id="gLater">今回はこのまま使う</button>';
+
+  function render() {
+    var h = '';
+    if (inApp) {
+      h = head('ブラウザで開いてください', 'この画面（アプリの中のブラウザ）では' + dev + 'に追加できません。')
+        + steps(isIOS ? ['右上か右下の「…」や共有ボタンを押します', '「Safariで開く」（または「ブラウザで開く」）を押します']
+                      : ['右上の「︙」を押します', '「Chromeで開く」（または「ブラウザで開く」）を押します'])
+        + '<p class="g-note">うまくいかないときは、下のURLをコピーして' + (isIOS ? 'Safari' : 'Chrome') + 'に貼り付けて開いてください。</p>'
+        + urlBox() + later;
+    } else if (iosSafari) {
+      h = head('ホーム画面に追加します', '追加すると、ホーム画面の「安全点検」アイコンからすぐ開けます。')
+        + steps(['画面の下にある共有ボタン ' + icShare + ' を押します<br><small style="color:#6b6a7b">（iPadは画面の右上にあります）</small>',
+                 '下にスクロールして「ホーム画面に追加」' + icAdd + ' を押します',
+                 '右上の「追加」を押します'])
+        + '<p class="g-note">追加したら、このページは閉じて大丈夫です。ホーム画面のアイコンから開いてください。</p>' + later;
+      if (!/iPad/.test(ua) && !(navigator.platform === 'MacIntel')) document.getElementById('arrow').classList.add('show');
+    } else if (iosChrome) {
+      h = head('ホーム画面に追加します', '追加すると、ホーム画面の「安全点検」アイコンからすぐ開けます。')
+        + steps(['アドレスバーの右にある共有ボタン ' + icShare + ' を押します', '「ホーム画面に追加」を押します', '「追加」を押します']) + later;
+    } else if (deferred) {
+      h = head(pc ? 'パソコンにアプリとして追加します' : 'ホーム画面に追加します',
+               pc ? '追加すると、デスクトップとスタートメニューの「安全点検」から専用の画面で開けます。' : '追加すると、ホーム画面の「安全点検」アイコンからすぐ開けます。')
+        + '<button class="g-btn g-main" id="gInstall">' + (pc ? 'アプリとして追加する' : 'ホーム画面に追加する') + '</button>'
+        + '<p class="g-note">ボタンを押して、出てきた確認で「インストール」を押せば完了です。</p>' + later;
+    } else if (chromium) {
+      // ボタンが出せない（すでに追加済み、または条件がそろわない）とき
+      h = head(pc ? 'アプリとして追加します' : 'ホーム画面に追加します', 'ブラウザのメニューから追加できます。')
+        + steps(pc ? ['アドレスバーの右にある「インストール」のマーク、または右上の「…」「︙」を押します', '「アプリをインストール」（Edgeは「アプリ」→「このサイトをアプリとしてインストール」）を押します', '「インストール」を押します']
+                   : ['右上の「︙」を押します', '「ホーム画面に追加」または「アプリをインストール」を押します', '「インストール」（「追加」）を押します'])
+        + '<p class="g-note">すでに追加済みの場合は、' + where + 'の「安全点検」から開いてください。</p>' + later;
+    } else {
+      h = head((isAndroid ? 'Chrome' : 'Chrome か Edge') + 'で開いてください', 'このブラウザではアプリとして追加できません。' + (isAndroid ? 'Chrome' : 'Chrome または Edge') + 'で開くと追加できます。')
+        + urlBox() + later;
+    }
+    document.getElementById('gIn').innerHTML = h;
+    document.getElementById('guide').classList.add('show');
+    document.getElementById('wait').classList.add('hide');
+    var b;
+    if ((b = document.getElementById('gLater'))) b.onclick = function () { try { sessionStorage.setItem(SKIP, '1'); } catch (e) {} startApp(); };
+    if ((b = document.getElementById('gCopy'))) { var cb = b; cb.onclick = function () {
+      var u = document.getElementById('gUrl'); u.select();
+      (navigator.clipboard ? navigator.clipboard.writeText(u.value) : Promise.reject()).then(function () { cb.textContent = 'コピーしました'; }, function () { try { document.execCommand('copy'); cb.textContent = 'コピーしました'; } catch (e) {} });
+    }; }
+    if ((b = document.getElementById('gInstall'))) b.onclick = function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function (r) { deferred = null; if (r.outcome !== 'accepted') render(); });
+    };
+  }
+
+  function done() {
+    document.getElementById('arrow').classList.remove('show');
+    document.getElementById('gIn').innerHTML = head('追加しました', where + 'の「安全点検」アイコンから開いてください。')
+      + '<button class="g-btn g-main" id="gOpen">このまま開く</button>';
+    document.getElementById('guide').classList.add('show');
+    document.getElementById('gOpen').onclick = startApp;
+  }
+
+  var skipped = false; try { skipped = sessionStorage.getItem(SKIP) === '1'; } catch (e) {}
+  if (standalone || skipped) {
+    startApp();
+  } else if (isLine && params.get('openExternalBrowser') !== '1') {
+    // LINEの中で開いたときは、普段のブラウザで開き直す（LINEの機能）
+    params.set('openExternalBrowser', '1');
+    location.replace(location.pathname + '?' + params.toString());
+  } else {
+    // Chrome／Edge は「インストール」の合図が少し遅れて届くので、届いたらボタン付きの案内に描き直す
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (!started) render(); });
+    window.addEventListener('appinstalled', function () { deferred = null; if (!started) done(); });
+    render();
+  }
 </script>
 </body>
 </html>
