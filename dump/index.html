@@ -122,7 +122,7 @@
   function urlBox() {
     return '<input class="g-url" id="gUrl" readonly value="' + location.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"><button class="g-btn g-main" id="gCopy">URLをコピー</button>';
   }
-  var later = '<button class="g-btn g-sub2" id="gLater">今回はこのまま使う</button>';
+  var later = '<button class="g-btn g-sub2" id="gLater">このまま使う</button><p class="g-note" style="text-align:center">この案内は、この端末では次から表示しません。</p>';
 
   function render() {
     var h = '';
@@ -158,10 +158,12 @@
         + urlBox() + later;
     }
     document.getElementById('gIn').innerHTML = h;
+    // 案内は端末ごとに1回だけ。一度出したら、次に開いたときはそのままアプリを開く
+    try { localStorage.setItem(SKIP, '1'); } catch (e) {}
     document.getElementById('guide').classList.add('show');
     document.getElementById('wait').classList.add('hide');
     var b;
-    if ((b = document.getElementById('gLater'))) b.onclick = function () { try { sessionStorage.setItem(SKIP, '1'); } catch (e) {} startApp(); };
+    if ((b = document.getElementById('gLater'))) b.onclick = function () { startApp(); };
     if ((b = document.getElementById('gCopy'))) { var cb = b; cb.onclick = function () {
       var u = document.getElementById('gUrl'); u.select();
       (navigator.clipboard ? navigator.clipboard.writeText(u.value) : Promise.reject()).then(function () { cb.textContent = 'コピーしました'; }, function () { try { document.execCommand('copy'); cb.textContent = 'コピーしました'; } catch (e) {} });
@@ -181,7 +183,7 @@
     document.getElementById('gOpen').onclick = startApp;
   }
 
-  var skipped = false; try { skipped = sessionStorage.getItem(SKIP) === '1'; } catch (e) {}
+  var skipped = false; try { skipped = localStorage.getItem(SKIP) === '1' || sessionStorage.getItem(SKIP) === '1'; } catch (e) {}
   if (standalone || skipped) {
     startApp();
   } else if (isLine && params.get('openExternalBrowser') !== '1') {
