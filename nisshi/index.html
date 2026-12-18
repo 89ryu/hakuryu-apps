@@ -7,6 +7,7 @@
   ・開くときは このページのURL?app=入力画面のURL（…/exec） の形で開きます。
   ・ブラウザで開くと「ホーム画面に追加（パソコンはアプリとして追加）」の案内が出ます。
   ・ホーム画面のアイコンから開いたときは、案内を出さずにそのまま入力画面を表示します。
+  ・ログインの記憶（合言葉）はこのページに預かります（現場のURLごとに別）。
 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>安全日誌</title>
@@ -71,6 +72,21 @@
   var f = document.getElementById('app');
   f.onload = function () { document.getElementById('wait').classList.add('hide'); };
   f.src = APP_URL;
+
+  /* ---------- ログインの記憶 ----------
+     アプリ（iframeの中）は、ログイン用の合言葉をこのページに預ける。
+     ホーム画面のアプリでもブラウザでも、次に開いたときにログインしたままになる。現場（URL）ごとに別に覚える */
+  var KEY = 'hk-auth:' + APP_URL;
+  function okOrigin(o) { return o === 'https://script.google.com' || /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o); }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !d.hk || !okOrigin(e.origin)) return;
+    try {
+      if (d.hk === 'get') e.source.postMessage({ hk: 'tok', tok: localStorage.getItem(KEY) || '' }, e.origin);
+      else if (d.hk === 'set' && typeof d.tok === 'string') localStorage.setItem(KEY, d.tok);
+      else if (d.hk === 'del') localStorage.removeItem(KEY);
+    } catch (err) { }
+  });
 
   /* ---------- ホーム画面（パソコンはアプリ）への追加の案内 ---------- */
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
